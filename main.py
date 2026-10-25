@@ -24,3 +24,22 @@ X_test, y_test = X[test_idx], y[test_idx]
 
 print("Train:", X_train.shape, y_train.shape)
 print("Test: ", X_test.shape, y_test.shape)
+
+
+# --- PCA (fitted on training data only) ---
+mean = X_train.mean(axis=0)          # mean face, shape (4096,)
+Xc = X_train - mean                    # centre the training data
+
+U, s, Vt = np.linalg.svd(Xc, full_matrices=False)
+W_pca = Vt.T                           # principal directions as columns, shape (4096, 200)
+eigvals = s**2 / (len(X_train) - 1)    # variance along each direction
+
+print("W_pca:", W_pca.shape)
+print("First 5 eigenvalues:", eigvals[:5])
+
+# --- Project train and test data onto the first d components ---
+d = 50
+Z_train = (X_train - mean) @ W_pca[:, :d]
+Z_test = (X_test - mean) @ W_pca[:, :d]
+
+print("Z_train:", Z_train.shape, "Z_test:", Z_test.shape)
