@@ -1,0 +1,9 @@
+# Python environment
+.venv/
+__pycache__/
+
+# PyCharm settings
+.idea/
+
+# macOS
+.DS_Store
