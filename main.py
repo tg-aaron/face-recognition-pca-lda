@@ -37,9 +37,41 @@ eigvals = s**2 / (len(X_train) - 1)    # variance along each direction
 print("W_pca:", W_pca.shape)
 print("First 5 eigenvalues:", eigvals[:5])
 
-# --- Project train and test data onto the first d components ---
-d = 50
-Z_train = (X_train - mean) @ W_pca[:, :d]
-Z_test = (X_test - mean) @ W_pca[:, :d]
+# --- Classifier: minimum distance to class mean ---
+def class_means(Z, labels):
+    """Return the class labels and the mean vector of every class, shape (C, d)."""
+    classes = np.unique(labels)
+    means = np.array([Z[labels == c].mean(axis=0) for c in classes])
+    return classes, means
 
-print("Z_train:", Z_train.shape, "Z_test:", Z_test.shape)
+
+def classify_euclidean(Z_train, y_train, Z_test):
+    """Assign every test vector to the class with the nearest mean (Euclidean distance)."""
+    classes, means = class_means(Z_train, y_train)
+    dist = np.zeros((len(Z_test), len(classes)))     # distance of each test vector to each class mean
+    for k in range(len(classes)):
+        diff = Z_test - means[k]
+        dist[:, k] = (diff ** 2).sum(axis=1)          # squared Euclidean distance
+    return classes[np.argmin(dist, axis=1)]           # index of the smallest distance per row
+
+
+def accuracy(y_pred, y_true):
+    return np.mean(y_pred == y_true)
+
+
+# --- Baseline: no dimensionality reduction (4096 dims) ---
+acc_base = accuracy(classify_euclidean(X_train, y_train, X_test), y_test)
+print(f"Baseline (Euclidean, 4096 dims): {acc_base:.3f}")
+
+# --- PCA + Euclidean for every dimensionality d ---
+d_values = range(1, 200)                              # rank of centred training data is N - 1 = 199
+acc_pca_euc = []
+for d in d_values:
+    Z_train = (X_train - mean) @ W_pca[:, :d]
+    Z_test = (X_test - mean) @ W_pca[:, :d]
+    y_pred = classify_euclidean(Z_train, y_train, Z_test)
+    acc_pca_euc.append(accuracy(y_pred, y_test))
+
+print(f"PCA + Euclidean, d = 10:  {acc_pca_euc[9]:.3f}")
+print(f"PCA + Euclidean, d = 50:  {acc_pca_euc[49]:.3f}")
+print(f"PCA + Euclidean, d = 199: {acc_pca_euc[198]:.3f}")
