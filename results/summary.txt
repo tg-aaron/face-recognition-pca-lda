@@ -1,0 +1,21 @@
+Method                                                          chosen (median)         accuracy
+Baseline: Euclidean, 4096 dims                                                -     80.2 ± 3.3 %
+PCA + Mahalanobis (m chosen by CV)                                       m = 50     94.8 ± 1.4 %
+Fisherfaces: PCA + LDA + Euclidean (p chosen by CV, m = 39)              p = 55     95.0 ± 1.4 %
+
+Per split (CV choices and test accuracy):
+  split 0: p =  70, m =  65, baseline = 0.815, PCA+Maha = 0.955, Fisherfaces = 0.955
+  split 1: p =  50, m =  50, baseline = 0.825, PCA+Maha = 0.965, Fisherfaces = 0.965
+  split 2: p =  40, m =  40, baseline = 0.775, PCA+Maha = 0.945, Fisherfaces = 0.945
+  split 3: p =  60, m =  65, baseline = 0.810, PCA+Maha = 0.960, Fisherfaces = 0.970
+  split 4: p =  40, m =  35, baseline = 0.790, PCA+Maha = 0.935, Fisherfaces = 0.935
+  split 5: p =  80, m =  30, baseline = 0.805, PCA+Maha = 0.940, Fisherfaces = 0.950
+  split 6: p =  40, m =  45, baseline = 0.745, PCA+Maha = 0.955, Fisherfaces = 0.950
+  split 7: p =  50, m =  50, baseline = 0.875, PCA+Maha = 0.950, Fisherfaces = 0.950
+  split 8: p =  60, m =  55, baseline = 0.810, PCA+Maha = 0.915, Fisherfaces = 0.920
+  split 9: p =  60, m =  60, baseline = 0.775, PCA+Maha = 0.960, Fisherfaces = 0.960
+
+Mean curves at selected m (mean ± std over 10 splits):
+  PCA + Euclidean: m=1: 12.1±1.3, m=5: 47.1±3.6, m=10: 65.8±3.1, m=20: 75.5±3.5, m=39: 78.8±3.4, m=50: 79.1±3.4, m=100: 80.1±3.6, m=150: 80.2±3.3, m=160: 80.2±3.4, m=199: 80.2±3.3
+  PCA + Mahalanobis: m=1: 12.1±1.3, m=5: 59.6±2.9, m=10: 82.0±2.8, m=20: 92.1±1.6, m=39: 93.8±1.1, m=50: 94.7±1.3, m=100: 94.3±0.8, m=150: 83.9±4.3, m=160: 39.6±20.6
+  PCA + LDA + Euclidean: m=1: 18.3±2.2, m=5: 81.5±3.1, m=10: 92.7±1.7, m=20: 94.5±1.3, m=39: 95.0±1.4

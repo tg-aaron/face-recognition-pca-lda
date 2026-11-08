@@ -5,7 +5,14 @@ Dataset : ORL / AT&T face database (Olivetti version), 40 persons x 10 images, 6
 Methods : PCA, PCA + LDA (Fisherfaces)
 Classif.: minimum distance to class mean (Euclidean and Mahalanobis)
 
-All parameters (means, projections) are estimated from the TRAINING data only.
+Notation:
+    n = 4096  dimensionality of an image vector
+    q         number of training images      (N in the code)
+    c = 40    number of classes / persons    (C in the code)
+    m         reduced dimensionality used by the classifier
+    p         number of PCA dimensions kept before LDA (Fisherfaces)
+
+All parameters (means, projections, covariances) are estimated from the TRAINING data only.
 The test data is used only to compute the accuracy.
 """
 import numpy as np
@@ -15,7 +22,7 @@ from sklearn.datasets import fetch_olivetti_faces
 
 # --- Data ---
 def load_data():
-    """Load the faces and reshape every 64x64 image into a vector of 4096 pixels."""
+    """Load the faces and reshape every 64x64 image into a vector of n = 4096 pixels."""
     data = fetch_olivetti_faces()
     images = data.images                        # (400, 64, 64)
     y = data.target                             # (400,)  person ID 0 to 39
@@ -44,19 +51,19 @@ def pca_fit(X_train):
     Xc = X_train - mean                         # centre the training data
 
     U, s, Vt = np.linalg.svd(Xc, full_matrices=False)
-    W_pca = Vt.T                                # principal directions as columns, shape (4096, N)
+    W_pca = Vt.T                                # principal directions as columns, shape (4096, q)
     eigvals = s**2 / (len(X_train) - 1)         # variance along each direction
     return mean, W_pca, eigvals
 
 
-def pca_project(X, mean, W_pca, d):
-    """Project data onto the first d principal components (always with the TRAINING mean)."""
-    return (X - mean) @ W_pca[:, :d]
+def pca_project(X, mean, W_pca, m):
+    """Project data onto the first m principal components (always with the TRAINING mean)."""
+    return (X - mean) @ W_pca[:, :m]
 
 
 # --- Classifier: minimum distance to class mean ---
 def class_means(Z, labels):
-    """Return the class labels and the mean vector of every class, shape (C, d)."""
+    """Return the class labels and the mean vector of every class, shape (c, m)."""
     classes = np.unique(labels)
     means = np.array([Z[labels == c].mean(axis=0) for c in classes])
     return classes, means
@@ -81,9 +88,9 @@ def scatter_matrices(Z, labels):
     """Within-class scatter S_W and between-class scatter S_B of the rows of Z."""
     classes, means = class_means(Z, labels)
     overall_mean = Z.mean(axis=0)
-    d = Z.shape[1]
-    S_W = np.zeros((d, d))
-    S_B = np.zeros((d, d))
+    dim = Z.shape[1]
+    S_W = np.zeros((dim, dim))
+    S_B = np.zeros((dim, dim))
     for k, c in enumerate(classes):
         Z_c = Z[labels == c]
         diff = Z_c - means[k]
@@ -97,9 +104,9 @@ def scatter_matrices(Z, labels):
 def pooled_covariance(Z, labels):
     """Pooled within-class covariance: the same covariance matrix for all classes.
 
-    Sigma = S_W / (N - C). With only 5 images per person, a separate covariance per
-    class could not be estimated; S_W has rank at most N - C, so Sigma is only
-    invertible for d <= N - C.
+    Sigma = S_W / (q - c). With only 5 images per person, a separate covariance per
+    class could not be estimated; S_W has rank at most q - c, so Sigma is only
+    invertible for m <= q - c.
     """
     S_W, _ = scatter_matrices(Z, labels)
     return S_W / (len(Z) - len(np.unique(labels)))
@@ -132,9 +139,30 @@ def classify_mahalanobis_direct(Z_train, y_train, Z_test):
     return classes[np.argmin(dist, axis=1)]
 
 
-# --- LDA and Fisherfaces (PCA to m dims, then LDA) ---
+# --- Reliability of the eigenvalues ---
+def eigenspectrum_train_vs_test(X_train, y_train, X_test, y_test, m):
+    """Within-class eigenvalues learned from the training data vs. the variance of unseen test data.
+
+    1. PCA to m dims (fitted on training data), pooled within-class covariance Sigma of the TRAINING data.
+    2. Eigen-decomposition Sigma = V diag(lambda) V^T  -> lambda_k = what the classifier uses (as 1/lambda_k).
+    3. Project the TEST data on the same eigenvectors v_k and compute its within-class variance along each v_k.
+       This approximates the true (population) variance along v_k.
+    """
+    mean, W_pca, _ = pca_fit(X_train)
+    Z_train = pca_project(X_train, mean, W_pca, m)
+    Z_test = pca_project(X_test, mean, W_pca, m)
+
+    lam_train, V = np.linalg.eigh(pooled_covariance(Z_train, y_train))
+    order = np.argsort(lam_train)[::-1]               # sort in descending order
+    lam_train, V = lam_train[order], V[:, order]
+
+    var_test = np.diag(V.T @ pooled_covariance(Z_test, y_test) @ V)   # v_k^T Sigma_test v_k
+    return lam_train, var_test
+
+
+# --- LDA and Fisherfaces (PCA to p dims, then LDA) ---
 def lda_fit(Z_train, y_train):
-    """LDA directions: solve S_B w = lambda S_W w and keep the C - 1 largest eigenvalues.
+    """LDA directions: solve S_B w = lambda S_W w and keep the c - 1 largest eigenvalues.
 
     scipy normalises the eigenvectors so that W^T S_W W = I.
     S_W must be invertible, which is why LDA is applied after PCA (Fisherfaces).
@@ -142,21 +170,21 @@ def lda_fit(Z_train, y_train):
     S_W, S_B = scatter_matrices(Z_train, y_train)
     eigvals, W = scipy.linalg.eigh(S_B, S_W)
     C = len(np.unique(y_train))
-    order = np.argsort(eigvals)[::-1][: C - 1]       # at most C - 1 useful directions
+    order = np.argsort(eigvals)[::-1][: C - 1]       # at most c - 1 useful directions
     return W[:, order], eigvals[order]
 
 
-def fisher_fit(X_train, y_train, m):
-    """Fisherfaces: PCA to m dimensions, then LDA. Everything from the training data only."""
+def fisher_fit(X_train, y_train, p):
+    """Fisherfaces: PCA to p dimensions, then LDA. Everything from the training data only."""
     mean, W_pca, _ = pca_fit(X_train)
-    W_pca_m = W_pca[:, :m]
-    W_lda, _ = lda_fit((X_train - mean) @ W_pca_m, y_train)
-    return mean, W_pca_m, W_lda
+    W_pca_p = W_pca[:, :p]
+    W_lda, _ = lda_fit((X_train - mean) @ W_pca_p, y_train)
+    return mean, W_pca_p, W_lda
 
 
-def fisher_project(X, mean, W_pca_m, W_lda, d):
-    """Project data onto the first d LDA directions."""
-    return ((X - mean) @ W_pca_m) @ W_lda[:, :d]
+def fisher_project(X, mean, W_pca_p, W_lda, m):
+    """Project data onto the first m LDA directions."""
+    return ((X - mean) @ W_pca_p) @ W_lda[:, :m]
 
 
 # --- Stratified k-fold cross-validation (inside the training data only) ---
@@ -183,22 +211,22 @@ def cv_accuracy(X, y, fit_predict, n_folds=5, seed=0):
     return np.mean(accs)
 
 
-def make_pca_maha(d):
-    """Method 'PCA to d dims + Mahalanobis' in the fit_predict form needed by cv_accuracy."""
+def make_pca_maha(m):
+    """Method 'PCA to m dims + Mahalanobis' in the fit_predict form needed by cv_accuracy."""
     def fit_predict(X_tr, y_tr, X_te):
         mean, W_pca, _ = pca_fit(X_tr)
-        return classify_mahalanobis(pca_project(X_tr, mean, W_pca, d), y_tr,
-                                    pca_project(X_te, mean, W_pca, d))
+        return classify_mahalanobis(pca_project(X_tr, mean, W_pca, m), y_tr,
+                                    pca_project(X_te, mean, W_pca, m))
     return fit_predict
 
 
-def make_fisher(m):
-    """Method 'Fisherfaces with m PCA dims (all C - 1 LDA dims) + Euclidean' for cv_accuracy."""
+def make_fisher(p):
+    """Method 'Fisherfaces with p PCA dims (all c - 1 LDA dims) + Euclidean' for cv_accuracy."""
     def fit_predict(X_tr, y_tr, X_te):
-        mean, W_pca_m, W_lda = fisher_fit(X_tr, y_tr, m)
-        d = W_lda.shape[1]
-        return classify_euclidean(fisher_project(X_tr, mean, W_pca_m, W_lda, d), y_tr,
-                                  fisher_project(X_te, mean, W_pca_m, W_lda, d))
+        mean, W_pca_p, W_lda = fisher_fit(X_tr, y_tr, p)
+        m = W_lda.shape[1]
+        return classify_euclidean(fisher_project(X_tr, mean, W_pca_p, W_lda, m), y_tr,
+                                  fisher_project(X_te, mean, W_pca_p, W_lda, m))
     return fit_predict
 
 
@@ -211,8 +239,8 @@ def safe_accuracy(classify, Z_train, y_train, Z_test, y_test):
         return np.nan
 
 
-def run_split(X, y, seed, m_grid, d_grid, n_train=5):
-    """All curves for one split. m (Fisherfaces) and d (PCA + Mahalanobis) are chosen by CV on the training data."""
+def run_split(X, y, seed, p_grid, m_grid, n_train=5):
+    """All curves for one split. p (Fisherfaces) and m (PCA + Mahalanobis) are chosen by CV on the training data."""
     X_train, y_train, X_test, y_test = stratified_split(X, y, n_train=n_train, seed=seed)
     N, C = len(X_train), len(np.unique(y_train))
     res = {"seed": seed}
@@ -221,29 +249,29 @@ def run_split(X, y, seed, m_grid, d_grid, n_train=5):
 
     mean, W_pca, _ = pca_fit(X_train)
     res["pca_euc"] = np.array([
-        accuracy(classify_euclidean(pca_project(X_train, mean, W_pca, d), y_train,
-                                    pca_project(X_test, mean, W_pca, d)), y_test)
-        for d in range(1, N)])
+        accuracy(classify_euclidean(pca_project(X_train, mean, W_pca, m), y_train,
+                                    pca_project(X_test, mean, W_pca, m)), y_test)
+        for m in range(1, N)])
     res["pca_maha"] = np.array([
-        safe_accuracy(classify_mahalanobis, pca_project(X_train, mean, W_pca, d), y_train,
-                      pca_project(X_test, mean, W_pca, d), y_test)
-        for d in range(1, N - C + 1)])
+        safe_accuracy(classify_mahalanobis, pca_project(X_train, mean, W_pca, m), y_train,
+                      pca_project(X_test, mean, W_pca, m), y_test)
+        for m in range(1, N - C + 1)])
 
     # parameter choice by stratified 5-fold CV on the TRAINING data only
-    res["cv_m"] = np.array([cv_accuracy(X_train, y_train, make_fisher(m), seed=seed) for m in m_grid])
+    res["cv_p"] = np.array([cv_accuracy(X_train, y_train, make_fisher(p), seed=seed) for p in p_grid])
+    res["p_best"] = p_grid[int(np.argmax(res["cv_p"]))]
+    res["cv_m"] = np.array([cv_accuracy(X_train, y_train, make_pca_maha(m), seed=seed) for m in m_grid])
     res["m_best"] = m_grid[int(np.argmax(res["cv_m"]))]
-    res["cv_d"] = np.array([cv_accuracy(X_train, y_train, make_pca_maha(d), seed=seed) for d in d_grid])
-    res["d_best"] = d_grid[int(np.argmax(res["cv_d"]))]
 
-    mean_f, W_pca_m, W_lda = fisher_fit(X_train, y_train, res["m_best"])
-    Z_tr = [fisher_project(X_train, mean_f, W_pca_m, W_lda, d) for d in range(1, C)]
-    Z_te = [fisher_project(X_test, mean_f, W_pca_m, W_lda, d) for d in range(1, C)]
+    mean_f, W_pca_p, W_lda = fisher_fit(X_train, y_train, res["p_best"])
+    Z_tr = [fisher_project(X_train, mean_f, W_pca_p, W_lda, m) for m in range(1, C)]
+    Z_te = [fisher_project(X_test, mean_f, W_pca_p, W_lda, m) for m in range(1, C)]
     res["lda_euc"] = np.array([accuracy(classify_euclidean(a, y_train, b), y_test) for a, b in zip(Z_tr, Z_te)])
     res["lda_maha"] = np.array([safe_accuracy(classify_mahalanobis, a, y_train, b, y_test) for a, b in zip(Z_tr, Z_te)])
 
     # test accuracy at the CV-chosen settings
-    res["acc_pca_maha_cv"] = res["pca_maha"][res["d_best"] - 1]
-    res["acc_fisher_cv"] = res["lda_euc"][-1]          # all C - 1 LDA dimensions
+    res["acc_pca_maha_cv"] = res["pca_maha"][res["m_best"] - 1]
+    res["acc_fisher_cv"] = res["lda_euc"][-1]          # all c - 1 LDA dimensions
     return res
 
 
