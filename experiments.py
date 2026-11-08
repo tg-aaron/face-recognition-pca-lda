@@ -23,7 +23,10 @@ import dimred as dr
 # light style with white background for all figures, independent of the IDE theme (e.g. PyCharm dark mode)
 plt.style.use("default")
 plt.rcParams.update({"figure.facecolor": "white", "axes.facecolor": "white",
-                     "savefig.facecolor": "white", "savefig.edgecolor": "white"})
+                     "savefig.facecolor": "white", "savefig.edgecolor": "white",
+                     # figures are created at their final size in the report, so 8 pt stays readable
+                     "font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7, "ytick.labelsize": 7,
+                     "legend.fontsize": 7, "savefig.dpi": 300, "savefig.bbox": "tight"})
 
 os.makedirs("figures", exist_ok=True)   # folder for the report figures
 os.makedirs("results", exist_ok=True)   # folder for numeric results
@@ -174,18 +177,18 @@ m_spec = q - c                       # largest m for which Sigma is invertible
 lam_train, var_test = dr.eigenspectrum_train_vs_test(X_train, y_train, X_test, y_test, m_spec)
 k = np.arange(1, m_spec + 1)
 
-fig, ax = plt.subplots(1, 2, figsize=(10, 3.6))
-ax[0].semilogy(k, lam_train, color="k", label="eigenvalues learned from training data")
-ax[0].semilogy(k, var_test, color="tab:red", label="variance of test data (same eigenvectors)")
+fig, ax = plt.subplots(1, 2, figsize=(4.8, 2.0))
+ax[0].semilogy(k, lam_train, color="k", label="training eigenvalues")
+ax[0].semilogy(k, var_test, color="tab:red", label="test variance")
 ax[0].set_xlabel("eigenvector index k")
-ax[0].set_ylabel("within-class variance (log scale)")
+ax[0].set_ylabel("within-class variance")
 ax[0].grid(alpha=0.3)
-ax[0].legend(fontsize=8)
+ax[0].legend(loc="lower left")
 
 ax[1].semilogy(k, var_test / lam_train, color="tab:purple")
 ax[1].axhline(1, ls="--", c="gray")
 ax[1].set_xlabel("eigenvector index k")
-ax[1].set_ylabel("test variance / training eigenvalue")
+ax[1].set_ylabel("test var. / train. eigenvalue")
 ax[1].grid(alpha=0.3)
 
 plt.tight_layout()
@@ -212,8 +215,8 @@ for p, a in zip(p_grid, cv_p):
     print(f"p = {p:3d}: CV accuracy = {a:.3f}")
 print("Chosen p:", p_best)
 
-plt.figure(figsize=(6, 3.5))
-plt.plot(p_grid, 100 * np.array(cv_p), marker="o", color=COL["lda_euc"])
+plt.figure(figsize=(2.3, 2.0))
+plt.plot(p_grid, 100 * np.array(cv_p), marker="o", ms=3, color=COL["lda_euc"])
 plt.xlabel("PCA dimensions p before LDA")
 plt.ylabel("CV accuracy [%]")
 plt.grid(alpha=0.3)
@@ -276,15 +279,15 @@ plt.show()
 
 fisherfaces = W_pca_p @ W_lda          # LDA directions expressed in pixel space
 
-fig, ax = plt.subplots(2, 6, figsize=(10, 3.6))
+fig, ax = plt.subplots(2, 6, figsize=(5.4, 2.1))
 ax[0, 0].imshow(mean.reshape(64, 64), cmap="gray")
-ax[0, 0].set_title("mean face", fontsize=8)
+ax[0, 0].set_title("mean face", fontsize=7)
 for i in range(5):
     ax[0, i + 1].imshow(W_pca[:, i].reshape(64, 64), cmap="gray")
-    ax[0, i + 1].set_title(f"Eigenface {i + 1}", fontsize=8)
+    ax[0, i + 1].set_title(f"Eigenface {i + 1}", fontsize=7)
 for i in range(6):
     ax[1, i].imshow(fisherfaces[:, i].reshape(64, 64), cmap="gray")
-    ax[1, i].set_title(f"Fisherface {i + 1}", fontsize=8)
+    ax[1, i].set_title(f"Fisherface {i + 1}", fontsize=7)
 for a in ax.ravel():
     a.axis("off")
 plt.tight_layout()
@@ -317,7 +320,7 @@ curves = [("pca_euc", "PCA + Euclidean", "-", True),
           ("lda_euc", "PCA + LDA + Euclidean", "-", True),
           ("lda_maha", "PCA + LDA + Mahalanobis (identical)", "--", False)]   # no band: it would cover the green one
 
-plt.figure(figsize=(7, 4))
+plt.figure(figsize=(5.2, 2.9))
 for key, label, ls, band in curves:
     m_, s_ = mean_std(key)
     x_ = np.arange(1, len(m_) + 1)
@@ -328,10 +331,10 @@ b_m, b_s = mean_std("baseline")
 plt.axhline(100 * b_m, ls="--", c="gray", label="Baseline (4096 dims)")
 plt.xscale("log")
 plt.xlabel("dimensionality m (log scale)")
-plt.ylabel("test accuracy [%]  (mean ± std, 10 splits)")
+plt.ylabel("test accuracy [%]")
 plt.ylim(0, 100)
 plt.grid(alpha=0.3)
-plt.legend(loc="lower right", fontsize=8)
+plt.legend(loc="lower right")
 plt.tight_layout()
 plt.savefig("figures/acc_all_10_splits.png", dpi=200)
 plt.show()
