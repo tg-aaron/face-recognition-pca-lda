@@ -1,0 +1,348 @@
+% =====================================================================
+%  Dimensionality Reduction for Face Classification
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{float}                              % [H]: place figures exactly where they are in the text
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{cite}                               % sorts citation numbers, e.g. [1, 4]
+\usepackage[hidelinks]{hyperref}
+
+% paragraphs: no indentation, small vertical space instead
+\usepackage[skip=3pt plus 1pt, indent=0pt]{parskip}
+
+% avoid single lines at the top/bottom of a page and pages stretched to full height
+\widowpenalty=10000
+\clubpenalty=10000
+\displaywidowpenalty=10000
+\raggedbottom
+
+% compact captions
+\captionsetup{font=small, labelfont=bf, skip=4pt}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+
+\graphicspath{{../figures/}}                    % figures from the repository
+
+% code appendix style
+\lstset{basicstyle=\ttfamily\scriptsize, numbers=left, numberstyle=\tiny\color{gray},
+        breaklines=true, frame=single, columns=fullflexible, keepspaces=true, showstringspaces=false,
+        keywordstyle=\color{blue!60!black}, commentstyle=\color{green!40!black},
+        stringstyle=\color{red!60!black}, language=Python,
+        literate={±}{{$\pm$}}1 {–}{{--}}1 {×}{{$\times$}}1}   % non-ASCII characters in the code
+
+\title{Dimensionality Reduction for Face Classification:\\ PCA, LDA and Minimum Distance Classifiers}
+\author{}
+\date{12 November 2026}
+
+\begin{document}
+\maketitle
+
+% =====================================================================
+\section{Introduction}
+
+In appearance-based face recognition, the image itself is used as the feature vector:
+each grey value becomes a component, so that a $64\times64$ image is a point in an
+$n = 4096$-dimensional space~\cite{duda2001}. In theory, the probability of misclassification
+does not increase with dimensionality as long as the decision is made optimally.
+In practice, however, high-dimensional data often degrades classification performance, in
+contrast to this theoretical result; this phenomenon is known as the curse of
+dimensionality~\cite{duda2001, jiang2011}. The reason is that a
+classifier can only be learned from a limited training set. With only a few training images
+per person (in total $q \ll n$), statistics such as the within-class covariance matrix cannot be
+estimated reliably, and the discriminative information found in the training data differs
+from that of the whole data population. This small-sample-size problem is one of the main
+obstacles in face recognition~\cite{jiang2008}.
+
+The aim of this study is to investigate how dimensionality reduction using Principal Component
+Analysis (PCA) and Linear Discriminant Analysis (LDA) enhances classification performance.
+The experiments are conducted on the ORL face database~\cite{samaria1994}, which contains
+40 persons and 10 images per person. As classifiers, the minimum distance classifier with
+Euclidean and Mahalanobis distances is used, and test accuracy is evaluated against the reduced
+dimensionality $m$. The report is organised as follows: Section~\ref{sec:methods} introduces the
+data and methods; Section~\ref{sec:results} presents the results; Section~\ref{sec:discussion}
+explains why dimensionality reduction improves accuracy and when it fails; and Section~5 concludes.
+
+% =====================================================================
+\section{Data and Methods}\label{sec:methods}
+
+\subsection{Data and pre-processing}
+The ORL (AT\&T) face database~\cite{samaria1994} contains 10 images of each of $c = 40$
+persons, taken at different times with variations in lighting, facial expressions, and facial
+details such as glasses. The version provided by scikit-learn is used, in which the images are
+downscaled to $64\times64$ pixels and the grey values are scaled to $[0,1]$. Each image is
+reshaped into a vector $\mathbf{x}\in\mathbb{R}^{n}$ with $n = 4096$. The faces are already
+roughly aligned (frontal, upright, with a dark, homogeneous background). An additional per-image
+normalisation to zero mean and unit variance was evaluated by cross-validation on the
+training data but did not improve the accuracy, so it is not used.
+
+The data is partitioned using a stratified split: the 10 images for each person are randomly
+shuffled; the first 5 are used for training, and the remaining 5 for testing. This gives
+$q = 200$ training and 200 test images, with every person represented exactly five times in
+each set, so that no person is missing from the training data. The task is closed-set face
+identification: every test image shows one of the 40 persons in the training set, but no
+image is used in both sets.
+
+\subsection{Principal Component Analysis (PCA)}
+PCA projects the data onto the directions of maximum variance~\cite{duda2001, turk1991}.
+With the training mean $\bm{\mu}$ and the total scatter matrix
+$\mathbf{S}_t = \frac{1}{q}\sum_{j=1}^{q}(\mathbf{x}_j-\bm{\mu})(\mathbf{x}_j-\bm{\mu})^{T}$,
+a sample is reduced to $m$ dimensions by
+\begin{equation}
+  \mathbf{y} = \bm{\Phi}^{T}(\mathbf{x}-\bm{\mu}), \qquad \bm{\Phi} = [\bm{\phi}_1,\dots,\bm{\phi}_m],
+  \qquad \mathbf{S}_t\bm{\phi}_k = \lambda_k\bm{\phi}_k ,
+  \label{eq:pca}
+\end{equation}
+where $\bm{\phi}_k$ are the eigenvectors of the $m$ largest eigenvalues $\lambda_k$.
+Since $q \ll n$, the $n\times n$ matrix $\mathbf{S}_t$ is not formed explicitly. Instead, the
+eigenvectors are obtained from the singular value decomposition of the centred
+$n\times q$ training data matrix, whose left singular vectors are the eigenvectors of
+$\mathbf{S}_t$. Because the mean is subtracted, at most $q-1 = 199$ eigenvalues are non-zero,
+so $m \le 199$.
+
+\subsection{Linear Discriminant Analysis (LDA)}
+Whereas PCA keeps directions that maximise total variance, LDA seeks directions that
+separate the classes~\cite{duda2001, belhumeur1997}. With the $q_i$ samples and the mean $\bm{\mu}_i$
+of class $\omega_i$, the within-class and between-class scatter matrices are~\cite{duda2001}
+\begin{align}
+  \mathbf{S}_w = \frac{1}{q}\sum_{i=1}^{c}\sum_{\mathbf{x}_j\in\omega_i}(\mathbf{x}_j-\bm{\mu}_i)(\mathbf{x}_j-\bm{\mu}_i)^{T}, \qquad
+  \mathbf{S}_b = \frac{1}{q}\sum_{i=1}^{c} q_i(\bm{\mu}_i-\bm{\mu})(\bm{\mu}_i-\bm{\mu})^{T}, \label{eq:scatter}
+\end{align}
+so that $\mathbf{S}_t = \mathbf{S}_w + \mathbf{S}_b$, and LDA finds the projection $\mathbf{W}$ that maximises
+\begin{equation}
+  \operatorname{trace}\!\left[(\mathbf{W}^{T}\mathbf{S}_w\mathbf{W})^{-1}\,\mathbf{W}^{T}\mathbf{S}_b\mathbf{W}\right]
+  \;\Rightarrow\; \mathbf{S}_b\mathbf{w}_k = \gamma_k\mathbf{S}_w\mathbf{w}_k ,
+  \label{eq:lda}
+\end{equation}
+and since $\operatorname{rank}(\mathbf{S}_b) \le c-1$, at most $c-1 = 39$ directions are useful.
+The eigenvectors are normalised such that $\mathbf{W}^{T}\mathbf{S}_w\mathbf{W} \propto \mathbf{I}$.
+Equation~\eqref{eq:lda} requires an invertible $\mathbf{S}_w$, but
+$\operatorname{rank}(\mathbf{S}_w) \le q-c = 160 \ll n$, so $\mathbf{S}_w$ is singular in the
+pixel space~\cite{duda2001}. Therefore, the data is first reduced to $p \le q-c$ dimensions using
+PCA, and LDA is then applied in this subspace (PCA+LDA, also known as Fisherfaces~\cite{belhumeur1997}).
+
+\subsection{Classifiers}
+All methods use the minimum distance classifier: a sample $\mathbf{y}$ is assigned to the
+class whose mean $\bm{\mu}_i$ is closest~\cite{duda2001}. Two distances are compared,
+\begin{align}
+  d_E^2(\mathbf{y},\bm{\mu}_i) &= \|\mathbf{y}-\bm{\mu}_i\|^2, \qquad
+  d_M^2(\mathbf{y},\bm{\mu}_i) = (\mathbf{y}-\bm{\mu}_i)^{T}\bm{\Sigma}^{-1}(\mathbf{y}-\bm{\mu}_i), \qquad
+  \bm{\Sigma} = \frac{q}{q-c}\,\mathbf{S}_w, \label{eq:dist}
+\end{align}
+With only 5 training images per person, a separate covariance matrix per class cannot be
+estimated, so a pooled within-class covariance matrix $\bm{\Sigma}$, computed from the reduced
+training vectors, is shared across all classes.
+In this case, the quadratic term $\mathbf{y}^{T}\bm{\Sigma}^{-1}\mathbf{y}$ is the same for
+every class, and the Mahalanobis classifier becomes a linear classifier~\cite{duda2001}.
+The Euclidean distance is the special case $\bm{\Sigma} = \sigma^2\mathbf{I}$~\cite{duda2001}. $\bm{\Sigma}$ has rank at
+most $q-c$, so the Mahalanobis distance can only be computed for $m \le q-c = 160$.
+It is computed as the Euclidean distance of the whitened vectors $\mathbf{L}^{-1}\mathbf{y}$ with
+$\bm{\Sigma} = \mathbf{L}\mathbf{L}^{T}$ (Cholesky), verified against the direct formula.
+
+\subsection{Baseline}
+As a reference, the Euclidean minimum distance classifier is applied to the raw
+$n = 4096$-dimensional data without any reduction. A Mahalanobis baseline is not possible,
+because $\bm{\Sigma}$ would have rank at most $q-c = 160 < 4096$ and could not be inverted.
+
+\subsection{Evaluation protocol}\label{sec:protocol}
+All parameters (means, projections and $\bm{\Sigma}$) are estimated from the training data
+only; the test data is used only to compute the accuracy and, for the diagnostic in
+Fig.~\ref{fig:eig}, the variance of unseen data, from which no parameter is chosen. For each split, the test accuracy
+is computed for every dimensionality $m$: $1,\dots,199$ for PCA with the Euclidean distance,
+$1,\dots,160$ for PCA with the Mahalanobis distance and $1,\dots,39$ for PCA+LDA.
+The remaining parameters, $p$ for PCA+LDA and $m$ for PCA with the Mahalanobis distance,
+are selected via stratified 5-fold cross-validation on the training data, with each fold
+containing one image per person. Inside a fold, only 160 images are used for fitting, so the
+candidates are limited to $p \in \{40, 50, \dots, 120\}$ and $m \in \{5, 10, \dots, 115\}$.
+This procedure is repeated for 10 random splits, and the results are reported as mean
+$\pm$ standard deviation. All experiments are implemented in Python with NumPy, SciPy, scikit-learn and Matplotlib;
+the program is listed in the appendix.
+
+% =====================================================================
+\section{Results}\label{sec:results}
+
+Fig.~\ref{fig:faces} shows the first eigenfaces and Fisherfaces.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.68\linewidth]{eigenfaces_fisherfaces.png}
+  \caption{Mean face, first five eigenfaces (PCA) and first six Fisherfaces (PCA+LDA) of one training split.
+           The eigenfaces mainly capture global variations such as illumination and expression, whereas the
+           Fisherfaces emphasise person-specific details such as the eyes, glasses and mouth.}
+  \label{fig:faces}
+\end{figure}
+
+Fig.~\ref{fig:main} shows the accuracy as a function of $m$. PCA with the Euclidean distance
+reaches the baseline of $80.2\,\%$ only for $m \gtrsim 135$, equals it exactly at $m = 199$
+and never noticeably exceeds it. By contrast, with
+the Mahalanobis distance, the accuracy exceeds the baseline from $m \approx 10$, stays at about 94--95\,\%
+for $m \approx 30$--$100$ and collapses to $39.6\,\%$ at $m = q-c$. PCA+LDA rises fastest,
+passing the baseline with only five dimensions, and reaches $95.0\,\%$ at $m = 39$; after
+LDA, the Euclidean and Mahalanobis distances are identical.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.72\linewidth]{acc_all_10_splits.png}
+  \caption{Test accuracy against the reduced dimensionality $m$ (mean $\pm$ standard deviation over 10 random splits).
+           PCA+LDA uses the $p$ selected by cross-validation in each split.}
+  \label{fig:main}
+\end{figure}
+
+The cross-validation accuracy of PCA+LDA (Fig.~\ref{fig:cv}) is stable for $p = 40$--$100$,
+decreases at $p = 110$ and collapses at $p = 120$, the rank limit of $\mathbf{S}_w$ inside a fold.
+Fig.~\ref{fig:eig} shows that the eigenvalues of $\bm{\Sigma}$ learned from the training data
+overestimate the variance of the test data by about a factor of two for the first
+$\approx 120$ eigenvectors, but beyond that they are up to $10^{4}$ times too small.
+
+\begin{figure}[tbp]
+  \centering
+  \begin{subfigure}[b]{0.32\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{cv_choice_of_p.png}
+    \caption{CV accuracy against $p$.}
+    \label{fig:cv}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.66\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{eigenvalue_reliability.png}
+    \caption{Within-class eigenvalues: training vs.\ test data.}
+    \label{fig:eig}
+  \end{subfigure}
+  \caption{(a) Choice of the PCA dimensionality $p$ before LDA by 5-fold cross-validation (split 0).
+           (b) Eigenvalues of $\bm{\Sigma}$ learned from the training data and within-class variance of the
+           unseen test data along the same eigenvectors (log scale, $m = q-c = 160$, split 0).}
+  \label{fig:cv_eig}
+\end{figure}
+
+With the parameters selected by cross-validation (Table~\ref{tab:results}), both reduced
+methods improve on the baseline by about 15 percentage points, and their difference lies well
+within one standard deviation.
+
+\begin{table}[tbp]
+  \centering
+  \caption{Test accuracy at the parameters selected by cross-validation (mean $\pm$ std over 10 splits).}
+  \label{tab:results}
+  \begin{tabular}{lcc}
+    \toprule
+    Method & selected: median (range) & accuracy [\%] \\
+    \midrule
+    Baseline: Euclidean, $n = 4096$         & --              & $80.2 \pm 3.3$ \\
+    PCA + Mahalanobis                       & $m = 50$ (30--65)        & $94.8 \pm 1.4$ \\
+    PCA + LDA (Fisherfaces) + Euclidean     & $p = 55$ (40--80), $m = 39$ & $95.0 \pm 1.4$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Discussion}\label{sec:discussion}
+
+\subsection{PCA with the Euclidean distance}
+PCA maximises the total scatter $\mathbf{S}_t = \mathbf{S}_w + \mathbf{S}_b$~\cite{duda2001}.
+It therefore keeps not only the differences between persons, but also the large variations
+within a person caused by illumination and expression, as the eigenfaces in
+Fig.~\ref{fig:faces} show. The Euclidean distance weights all these directions equally, so
+the reduction makes the classifier more compact but not more accurate.
+
+\subsection{Mahalanobis distance and the reliability of small eigenvalues}
+With the eigenvalues $\lambda^{w}_k$ of $\bm{\Sigma}$, the Mahalanobis distance becomes~\cite{duda2001}
+\begin{equation}
+  d_M^2(\mathbf{y},\bm{\mu}_i) = \sum_{k=1}^{m}\frac{(z_k-\bar z_{ik})^2}{\lambda^{w}_k},
+  \label{eq:eigdist}
+\end{equation}
+where $z_k$ and $\bar z_{ik}$ are the components of $\mathbf{y}$ and $\bm{\mu}_i$ along the
+$k$-th eigenvector. Directions with a large within-class variance $\lambda^{w}_k$ are down-weighted,
+which explains the gain of about 15 percentage points over the Euclidean distance. However,
+the $\lambda^{w}_k$ are learned from only 200 images. Fig.~\ref{fig:eig} shows that the small
+eigenvalues are severely underestimated, by up to a factor of $10^4$, while the large ones are
+overestimated by about a factor of two, as predicted in~\cite{jiang2008}. Through the weight
+$1/\lambda^{w}_k$, these unreliable directions dominate the distance, and the classification
+collapses when $m$ approaches $q-c$; the same effect causes the drop of PCA+LDA at
+$p = 120$ in Fig.~\ref{fig:cv}. This is a statistical, not a numerical effect:
+$\mathbf{S}_w$ remains invertible (condition number $\approx 10^6$).
+This confirms the view of~\cite{jiang2011, jiang2009}:
+dimensionality reduction does not improve the accuracy by keeping the most information,
+but by removing the dimensions whose statistics cannot be estimated reliably from the
+training data.
+
+This also resolves the paradox stated in the introduction. Under the Gaussian model with a
+common covariance and equal priors, the Mahalanobis classifier with the true class means and
+covariance is Bayes-optimal, so adding dimensions could never reduce its accuracy.
+The classifier, however, only knows the covariance estimated from $q = 200$ images, and
+Fig.~\ref{fig:eig} shows that this estimate deviates strongly from the empirical variance of
+unseen data in the dimensions with small eigenvalues. The curse of dimensionality is therefore not caused by
+dimensionality itself, but by the unreliable estimation of statistics in high dimensions
+from a limited training set~\cite{duda2001}.
+
+\subsection{PCA+LDA versus PCA with the Mahalanobis distance}
+Although LDA is often considered superior to PCA for classification~\cite{duda2001}, on this
+data set PCA+LDA performs as well as, but not better than, PCA with the Mahalanobis distance
+at the respective selected parameters (Table~\ref{tab:results}). This is not a coincidence:
+both methods rely on $\mathbf{S}_w^{-1}$, and for the same training data and the same
+$p \le q-c$ (invertible $\mathbf{S}_w$), with all $c-1$ LDA directions,
+both give identical predictions, which is a known property of LDA~\cite{hastie2009} and was
+verified in the experiments. The reason is that the Mahalanobis distance is the Euclidean
+distance after whitening with $\bm{\Sigma}$: the $c$ whitened class means span at most $c-1$
+dimensions, which is exactly the LDA subspace, and the component outside this subspace is the
+same for all classes; after LDA, both distances coincide since
+$\mathbf{W}^{T}\mathbf{S}_w\mathbf{W} \propto \mathbf{I}$. The advantage of LDA is
+therefore compactness: it needs only 39 dimensions and reaches high accuracy already for very
+small $m$ (Fig.~\ref{fig:main}). A comparison at small $m$, where LDA is indeed superior, or
+with a Euclidean classifier alone would thus overestimate the overall benefit of LDA.
+
+\subsection{Limitations}
+The study uses a small training set ($q = 200$) and a fixed split of 5 training images per
+person. As the 10 splits come from the same data set, their standard deviation reflects the
+sensitivity to the split rather than an independent estimate of uncertainty. Inside the cross-validation, $p$ and $m$
+are selected with only 4 images per person. The collapse for large $m$ could be avoided by regularising $\bm{\Sigma}$, e.g.,
+$(\bm{\Sigma} + a\mathbf{I})^{-1}$, or by eigenspectrum models~\cite{duda2001, jiang2008},
+which were not tested here.
+
+% =====================================================================
+\section{Conclusion}
+Dimensionality reduction improved test accuracy from $80.2\,\%$ (Euclidean distance, 4096 dimensions) to about
+$95\,\%$, but only when combined with the Mahalanobis distance or LDA, both of which account
+for within-class scatter; PCA with the Euclidean distance alone did not improve on the
+baseline. The experiments showed that the small eigenvalues of the within-class covariance are
+strongly underestimated from the training data, so the main benefit of the reduction is the
+removal of these unreliable dimensions rather than the preservation of information. PCA+LDA
+and PCA with the Mahalanobis distance reached the same accuracy, with LDA needing only
+$c-1 = 39$ dimensions.
+
+% =====================================================================
+\begin{thebibliography}{9}\footnotesize
+\setlength{\itemsep}{0pt}
+\bibitem{jiang2011} X.~D. Jiang, ``Linear subspace learning-based dimensionality reduction,''
+  \emph{IEEE Signal Processing Magazine}, vol.~28, no.~2, pp.~16--26, Mar. 2011.
+\bibitem{jiang2009} X.~D. Jiang, ``Asymmetric principal component and discriminant analyses for pattern classification,''
+  \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol.~31, no.~5, pp.~931--937, May 2009.
+\bibitem{jiang2008} X.~D. Jiang, B.~Mandal, and A.~Kot, ``Eigenfeature regularization and extraction in face recognition,''
+  \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol.~30, no.~3, pp.~383--394, Mar. 2008.
+\bibitem{duda2001} R.~O. Duda, P.~E. Hart, and D.~G. Stork, \emph{Pattern Classification}, 2nd~ed. New York: Wiley, 2001.
+\bibitem{turk1991} M.~Turk and A.~Pentland, ``Eigenfaces for recognition,''
+  \emph{Journal of Cognitive Neuroscience}, vol.~3, no.~1, pp.~71--86, 1991.
+\bibitem{belhumeur1997} P.~N. Belhumeur, J.~P. Hespanha, and D.~J. Kriegman, ``Eigenfaces vs.\ Fisherfaces: Recognition using class specific linear projection,''
+  \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol.~19, no.~7, pp.~711--720, Jul. 1997.
+\bibitem{samaria1994} F.~S. Samaria and A.~C. Harter, ``Parameterisation of a stochastic model for human face identification,''
+  in \emph{Proc. 2nd IEEE Workshop on Applications of Computer Vision}, 1994, pp.~138--142.
+\bibitem{hastie2009} T.~Hastie, R.~Tibshirani, and J.~Friedman, \emph{The Elements of
+  Statistical Learning}, 2nd~ed. Springer, 2009, Sec.~4.3.3.
+\end{thebibliography}
+
+% =====================================================================
+\clearpage
+\appendix
+\section{Program listing}
+\subsection{\texttt{dimred.py}}
+\lstinputlisting{../dimred.py}
+\subsection{\texttt{experiments.py} (exported from the notebook \texttt{experiments.ipynb})}
+\lstinputlisting{../experiments.py}
+
+\end{document}

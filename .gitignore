@@ -7,5 +7,15 @@ __pycache__/
 
 # macOS
 .DS_Store
+
 # Jupyter
 .ipynb_checkpoints/
+
+# LaTeX build files and the report PDF
+report/*.aux
+report/*.log
+report/*.out
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz
+report/*.pdf
