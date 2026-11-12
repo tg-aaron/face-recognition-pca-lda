@@ -318,7 +318,7 @@ $c-1 = 39$ dimensions.
 
 % =====================================================================
 \begin{thebibliography}{9}\footnotesize
-\setlength{\itemsep}{0pt}
+\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\parskip}{0pt}   % same spacing in every TeX version
 \bibitem{jiang2011} X.~D. Jiang, ``Linear subspace learning-based dimensionality reduction,''
   \emph{IEEE Signal Processing Magazine}, vol.~28, no.~2, pp.~16--26, Mar. 2011.
 \bibitem{jiang2009} X.~D. Jiang, ``Asymmetric principal component and discriminant analyses for pattern classification,''
@@ -344,5 +344,7 @@ $c-1 = 39$ dimensions.
 \lstinputlisting{../dimred.py}
 \subsection{\texttt{experiments.py} (exported from the notebook \texttt{experiments.ipynb})}
 \lstinputlisting{../experiments.py}
+\subsection{\texttt{preprocessing\_check.py} (CV check of the pre-processing, Sec.~2.1)}
+\lstinputlisting{../preprocessing_check.py}
 
 \end{document}
