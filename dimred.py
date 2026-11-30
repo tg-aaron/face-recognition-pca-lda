@@ -12,8 +12,11 @@ Notation:
     m         reduced dimensionality used by the classifier
     p         number of PCA dimensions kept before LDA (Fisherfaces)
 
-All parameters (means, projections, covariances) are estimated from the TRAINING data only.
-The test data is used only to compute the accuracy.
+All parameters (means, projections, covariances) and the choice of p and m are estimated
+from the TRAINING data only (p and m by cross-validation inside the training set).
+The test data is used only to compute the accuracy and, in eigenspectrum_train_vs_test,
+to measure the variance of unseen images along the PCA directions (diagnostic only;
+no parameter is chosen from it).
 """
 import numpy as np
 import scipy.linalg

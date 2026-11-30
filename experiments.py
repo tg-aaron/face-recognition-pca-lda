@@ -147,8 +147,6 @@ acc_pca_maha = np.array(acc_pca_maha)
 
 for m in [10, 50, 100, 160]:
     print(f"PCA + Mahalanobis, m = {m:3d}: {acc_pca_maha[m - 1]:.3f}")
-best = np.nanargmax(acc_pca_maha)
-print(f"Best (on test data, for information only): m = {m_values_maha[best]}, accuracy = {acc_pca_maha[best]:.3f}")
 
 
 # Euclidean vs Mahalanobis on PCA features
