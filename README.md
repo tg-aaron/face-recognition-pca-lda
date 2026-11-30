@@ -7,6 +7,8 @@ ORL / Olivetti face database (40 persons × 10 images, 64 × 64 pixels).
 The focus is a clean evaluation protocol and an explanation of *why* the methods behave as they do,
 in particular why the Mahalanobis classifier collapses when too many dimensions are kept.
 
+**Full write-up:** [report/report.pdf](report/report.pdf)
+
 ![Test accuracy vs. dimensionality](figures/acc_all_10_splits.png)
 
 ## Results
@@ -58,7 +60,7 @@ Mahalanobis classifier for large $m$:
 | `experiments.ipynb` / `experiments.py` | Runs all experiments and creates the figures (same content as notebook and script) |
 | `preprocessing_check.ipynb` / `.py` | Checks whether per-image normalisation helps (CV on training data only) |
 | `figures/`, `results/` | Generated figures and numeric results |
-| `report/main.tex` | Write-up of the method and the results (LaTeX) |
+| `report/report.pdf`, `report/main.tex` | Write-up of the method and the results (PDF and LaTeX source) |
 
 ## Usage
 
