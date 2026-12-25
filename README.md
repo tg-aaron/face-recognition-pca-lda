@@ -34,7 +34,7 @@ $$
 $$
 
 LDA maximises the ratio of between-class to within-class scatter,
-$\mathbf{S}_b\mathbf{w} = \lambda\,\mathbf{S}_w\mathbf{w}$. Because $\operatorname{rank}(\mathbf{S}_w) \le q-c$,
+$\mathbf{S}_b\mathbf{w} = \lambda \mathbf{S}_w\mathbf{w}$. Because $\mathrm{rank}(\mathbf{S}_w) \le q-c$,
 the data is first reduced by PCA to $p \le q-c$ dimensions (Fisherfaces).
 
 Classification uses the nearest class mean, either with the Euclidean distance or with the Mahalanobis distance
